@@ -32,7 +32,7 @@ class Orchestrator:
                 api_key=settings.FREELLM_API_KEY,
                 model="gpt-4o-mini"
             )
-            provider = FreeLLMProvider(api_key=config.api_key, base_url=config.base_url)
+            provider = FreeLLMProvider(config)
             self.providers["freellm"] = provider
             ProviderRegistry.register("freellm", provider, config)
     

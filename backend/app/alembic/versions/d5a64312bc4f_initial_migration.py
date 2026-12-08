@@ -1,4 +1,4 @@
-"""auto-generated migration"""
+"""Initial migration with correct task model"""
 
 revision = 'd5a64312bc4f'
 down_revision = None
@@ -17,24 +17,29 @@ def upgrade() -> None:
         sa.Column('full_name', sa.String(), nullable=True),
         sa.Column('is_active', sa.Boolean(), nullable=False),
         sa.Column('is_superuser', sa.Boolean(), nullable=False),
+        sa.Column('role', sa.String(), nullable=True),
         sa.Column('created_at', sa.DateTime(), nullable=False),
+        sa.Column('updated_at', sa.DateTime(), nullable=True),
         sa.PrimaryKeyConstraint('id'),
         sa.UniqueConstraint('email')
     )
     op.create_table('tasks',
         sa.Column('id', sa.String(), nullable=False),
         sa.Column('user_id', sa.String(), nullable=False),
-        sa.Column('agent_id', sa.String(), nullable=True),
-        sa.Column('name', sa.String(), nullable=False),
-        sa.Column('description', sa.Text(), nullable=True),
-        sa.Column('status', sa.String(), nullable=False),
-        sa.Column('type', sa.String(), nullable=False),
-        sa.Column('input', sa.Text(), nullable=True),
-        sa.Column('output', sa.Text(), nullable=True),
-        sa.Column('priority', sa.String(), nullable=True),
-        sa.Column('requires_approval', sa.Boolean(), nullable=True),
+        sa.Column('description', sa.Text(), nullable=False),
+        sa.Column('state', sa.String(), nullable=False, default='created'),
+        sa.Column('status_history', sa.JSON(), nullable=True, default=list),
+        sa.Column('steps', sa.JSON(), nullable=True, default=list),
+        sa.Column('current_step', sa.Integer(), nullable=False, default=0),
+        sa.Column('assigned_agent', sa.String(), nullable=True),
+        sa.Column('result', sa.Text(), nullable=True),
+        sa.Column('error', sa.Text(), nullable=True),
+        sa.Column('requires_approval', sa.Boolean(), nullable=False, default=False),
+        sa.Column('approval_status', sa.String(), nullable=True),
+        sa.Column('priority', sa.Integer(), nullable=False, default=0),
         sa.Column('created_at', sa.DateTime(), nullable=False),
         sa.Column('updated_at', sa.DateTime(), nullable=False),
+        sa.Column('completed_at', sa.DateTime(), nullable=True),
         sa.ForeignKeyConstraint(['user_id'], ['users.id']),
         sa.PrimaryKeyConstraint('id')
     )

@@ -3,6 +3,7 @@ import logging
 import subprocess
 import tempfile
 import os
+import shutil
 from typing import BinaryIO, Optional
 import numpy as np
 from app.voice.base import BaseSTT
@@ -26,13 +27,13 @@ class LocalWhisperSTT(BaseSTT):
             os.path.expanduser("~/whisper.cpp/main"),
         ]
         for path in possible_paths:
-            if os.path.exists(path) or subprocess.run(["which", path], capture_output=True).returncode == 0:
+            if os.path.exists(path) or shutil.which(path):
                 return path
         
         if os.path.exists("node_modules/whisper-cpp"):
             return os.path.join("node_modules/whisper-cpp", "bin", "whisper")
         
-        logger.warning("Whisper executable not found, TTS will use placeholder")
+        logger.warning("Whisper executable not found, STT will use placeholder")
         return None
     
     def _get_model_file(self) -> Optional[str]:
@@ -49,7 +50,7 @@ class LocalWhisperSTT(BaseSTT):
     
     async def transcribe(self, audio_data: BinaryIO) -> str:
         if not self._whisper_executable:
-            return self._transcribe_with_api_key()
+            return await self._transcribe_with_api_key()
         
         if not self._model_file:
             logger.warning("Whisper model not found, returning placeholder")

@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import threading
 from datetime import datetime
 from typing import Optional, Dict, Any, List
 from sqlalchemy.orm import Session
@@ -16,11 +17,30 @@ class TaskExecutionEngine:
     def __init__(self):
         self._running_tasks: Dict[str, asyncio.Task] = {}
         self._loop: Optional[asyncio.AbstractEventLoop] = None
+        self._loop_thread: Optional[threading.Thread] = None
+        self._start_loop()
+        
+    def _start_loop(self):
+        """Start the event loop in a background thread."""
+        if self._loop is not None:
+            return
+            
+        def run_loop():
+            self._loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(self._loop)
+            self._loop.run_forever()
+            
+        self._loop_thread = threading.Thread(target=run_loop, daemon=True)
+        self._loop_thread.start()
+        
+        # Wait for loop to be ready
+        while self._loop is None:
+            import time
+            time.sleep(0.01)
         
     def _get_loop(self) -> asyncio.AbstractEventLoop:
         if self._loop is None:
-            self._loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(self._loop)
+            self._start_loop()
         return self._loop
         
     def submit_task(self, task_id: str, user_id: str) -> bool:
@@ -29,15 +49,18 @@ class TaskExecutionEngine:
             return False
             
         loop = self._get_loop()
-        task_coro = loop.create_task(self._execute_task_pipeline(task_id, user_id))
-        self._running_tasks[task_id] = task_coro
-        task_coro.add_done_callback(lambda _: self._running_tasks.pop(task_id, None))
+        # Use run_coroutine_threadsafe to schedule on the background loop
+        future = asyncio.run_coroutine_threadsafe(
+            self._execute_task_pipeline(task_id, user_id), loop
+        )
+        self._running_tasks[task_id] = future
+        future.add_done_callback(lambda _: self._running_tasks.pop(task_id, None))
         return True
 
     def cancel_task(self, task_id: str) -> bool:
-        running_coro = self._running_tasks.get(task_id)
-        if running_coro and not running_coro.done():
-            running_coro.cancel()
+        future = self._running_tasks.get(task_id)
+        if future and not future.done():
+            future.cancel()
             self._update_task_state(task_id, "cancelled", error="Cancelled by user")
             return True
         return False

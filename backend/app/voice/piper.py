@@ -1,9 +1,10 @@
 import io
 import logging
-import subprocess
-import tempfile
 import os
+import struct
 from typing import BinaryIO, Optional
+import numpy as np
+from piper_tts import PiperVoice, SynthesisConfig
 from app.voice.base import BaseTTS
 
 logger = logging.getLogger("sayali.voice.piper")
@@ -13,59 +14,65 @@ class PiperTTS(BaseTTS):
         self.model_path = model_path
         self.model_name = model_name
         self.voice_name = voice_name
-        self._piper_executable = self._find_piper_executable()
+        self._voice = None
     
-    def _find_piper_executable(self) -> Optional[str]:
-        possible_paths = [
-            "piper",
-            "./piper/piper",
-            "./models/piper/bin/piper",
-            "C:/Program Files/Piper/piper.exe",
-            os.path.expanduser("~/piper/bin/piper"),
-        ]
-        for path in possible_paths:
-            if os.path.exists(path) or subprocess.run(["which", path], capture_output=True).returncode == 0:
-                return path
-        logger.warning("Piper executable not found, TTS will return placeholder")
-        return None
-    
-    async def synthesize(self, text: str, output_format: str = "wav") -> BinaryIO:
-        if not self._piper_executable:
-            logger.warning("No Piper executable available, returning placeholder audio")
-            return self._create_placeholder_audio()
-        
+    def _load_voice(self) -> Optional[PiperVoice]:
         model_file = self._get_model_file()
         if not model_file:
-            logger.warning("Piper model not found, returning placeholder audio")
+            logger.warning("Piper model not found")
+            return None
+        
+        config_file = model_file.replace('.onnx', '.json').replace('.onnx.bin', '.json')
+        
+        try:
+            return PiperVoice.load(model_file, config_file if os.path.exists(config_file) else None)
+        except Exception as e:
+            logger.error(f"Failed to load Piper voice: {e}")
+            return None
+    
+    async def synthesize(self, text: str, output_format: str = "wav") -> BinaryIO:
+        if self._voice is None:
+            self._voice = self._load_voice()
+        
+        if self._voice is None:
+            logger.warning("No Piper voice available, returning placeholder audio")
             return self._create_placeholder_audio()
         
         try:
-            with tempfile.NamedTemporaryFile(suffix=f".{output_format}", delete=False) as tmp:
-                tmp_path = tmp.name
+            config = SynthesisConfig()
+            audio_chunks = list(self._voice.synthesize(text, config))
             
-            cmd = [
-                self._piper_executable,
-                "--model", model_file,
-                "--text", text,
-                "--output", tmp_path
-            ]
-            
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
-            
-            if result.returncode == 0 and os.path.exists(tmp_path):
-                with open(tmp_path, "rb") as f:
-                    audio_data = f.read()
-                os.unlink(tmp_path)
-                return io.BytesIO(audio_data)
-            else:
-                logger.error(f"Piper synthesis failed: {result.stderr}")
+            if not audio_chunks:
+                logger.warning("No audio chunks generated")
                 return self._create_placeholder_audio()
-                
-        except subprocess.TimeoutExpired:
-            logger.error("Piper synthesis timed out")
-            return self._create_placeholder_audio()
+            
+            chunk = audio_chunks[0]
+            if hasattr(chunk, 'audio_int16_bytes'):
+                audio_bytes = chunk.audio_int16_bytes
+            else:
+                logger.warning("Could not get audio from chunk")
+                return self._create_placeholder_audio()
+            
+            if len(audio_bytes) == 0:
+                logger.warning("Empty audio bytes")
+                return self._create_placeholder_audio()
+            
+            audio_int16 = np.frombuffer(audio_bytes, dtype=np.int16)
+            if np.abs(audio_int16).sum() == 0:
+                logger.warning("Generated silent audio")
+                return self._create_placeholder_audio()
+            
+            data_size = len(audio_bytes)
+            sample_rate = 22050
+            
+            header = self._create_wav_header(sample_rate, data_size)
+            
+            return io.BytesIO(header + audio_bytes)
+            
         except Exception as e:
             logger.error(f"Piper synthesis error: {e}")
+            import traceback
+            traceback.print_exc()
             return self._create_placeholder_audio()
     
     def _get_model_file(self) -> Optional[str]:
@@ -77,7 +84,6 @@ class PiperTTS(BaseTTS):
         return None
     
     def _create_placeholder_audio(self, duration: float = 0.5, sample_rate: int = 22050) -> BinaryIO:
-        import numpy as np
         t = np.linspace(0, duration, int(sample_rate * duration), False)
         frequency = 440
         samples = np.sin(2 * np.pi * frequency * t) * 0.5
@@ -85,7 +91,6 @@ class PiperTTS(BaseTTS):
         return io.BytesIO(self._create_wav_header(sample_rate, len(audio)))
     
     def _create_wav_header(self, sample_rate: int, data_size: int, channels: int = 1) -> bytes:
-        import struct
         block_align = channels * 2
         byte_rate = sample_rate * block_align
         riff = b'RIFF'

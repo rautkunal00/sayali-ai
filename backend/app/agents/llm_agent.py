@@ -1,6 +1,6 @@
 from typing import List, Dict, Any, Optional
 from .base import BaseAgent, AgentType, AgentState, TaskResult
-from app.providers.base import AIProvider, Role
+from app.providers.base import AIProvider, Role, Message
 from datetime import datetime
 import time
 
@@ -43,25 +43,34 @@ class LLMAgent(BaseAgent):
         start_time = time.time()
         
         messages = [
-            {"role": "system", "content": self.system_prompt},
-            {"role": "user", "content": task_description}
+            Message(role=Role.SYSTEM, content=self.system_prompt),
+            Message(role=Role.USER, content=task_description)
         ]
         
         if context:
             if "additional_context" in context:
-                messages.append({
-                    "role": "system",
-                    "content": f"Context: {context['additional_context']}"
-                })
+                messages.append(
+                    Message(role=Role.SYSTEM, content=f"Context: {context['additional_context']}")
+                )
         
         try:
-            response = await self.provider.chat(
-                messages=messages,
-                model=kwargs.get("model", self.model),
-                max_tokens=kwargs.get("max_tokens", self.max_tokens),
-                temperature=kwargs.get("temperature", self.temperature),
-                tools=self.tools if kwargs.get("use_tools", True) else None
-            )
+            # Prepare chat parameters
+            chat_params = {
+                "messages": messages,
+                "model": kwargs.get("model", self.model),
+                "max_tokens": kwargs.get("max_tokens", self.max_tokens),
+                "temperature": kwargs.get("temperature", self.temperature),
+            }
+            
+            # Only add tools if provider supports it
+            if kwargs.get("use_tools", True) and self.tools:
+                # Check if provider supports tools parameter
+                import inspect
+                sig = inspect.signature(self.provider.chat)
+                if 'tools' in sig.parameters:
+                    chat_params["tools"] = self.tools
+            
+            response = await self.provider.chat(**chat_params)
             
             content = response.get("choices", [{}])[0].get("message", {}).get("content", "")
             

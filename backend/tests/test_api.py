@@ -149,7 +149,7 @@ def test_get_current_user(client, auth_header):
 def test_task_state_transition(client, auth_header):
     create_response = client.post(
         "/api/v1/tasks",
-        json={"description": "Transition test task"},
+        json={"description": "Transition test task", "requires_approval": True},
         headers=auth_header
     )
     task_id = create_response.json()["id"]
