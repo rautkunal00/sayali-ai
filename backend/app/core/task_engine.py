@@ -145,4 +145,24 @@ class TaskExecutionEngine:
 
         db.commit()
 
+    def get_task_state(self, task_id: str) -> Optional[Dict[str, Any]]:
+        db: Session = SessionLocal()
+        try:
+            db_task = db.query(Task).filter(Task.id == task_id).first()
+            if db_task:
+                return {
+                    "task_id": db_task.id,
+                    "state": db_task.state,
+                    "progress": db_task.current_step + 1 if db_task.steps else 0,
+                    "result": db_task.result,
+                    "error": db_task.error,
+                    "updated_at": db_task.updated_at.isoformat() if db_task.updated_at else None,
+                }
+            return None
+        except Exception as e:
+            logger.error(f"Error getting task state: {e}")
+            return None
+        finally:
+            db.close()
+
 task_engine = TaskExecutionEngine()

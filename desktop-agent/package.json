@@ -1,0 +1,21 @@
+{
+  "name": "sayali-desktop-agent",
+  "version": "1.0.0",
+  "description": "Sayali AI Desktop Agent - Windows automation for AI agents (Python version - WDAC compatible)",
+  "scripts": {
+    "dev": "python agent.py",
+    "start": "python agent.py",
+    "install-deps": "pip install pyautogui psutil python-socketio requests",
+    "build": "pip install pyinstaller && pyinstaller --onefile agent.py",
+    "package": "pyinstaller --onefile --windowed agent.py"
+  },
+  "dependencies": {},
+  "devDependencies": {},
+  "pythonDependencies": [
+    "pyautogui",
+    "psutil",
+    "python-socketio[client]",
+    "requests",
+    "pyinstaller"
+  ]
+}

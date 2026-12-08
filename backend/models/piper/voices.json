@@ -1,0 +1,17 @@
+{
+  "voices": [
+    {
+      "name": "en-us-amy-low",
+      "download_url": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en-us/amy_low.onnx"
+    },
+    {
+      "name": "en-us-ryan-medium",
+      "download_url": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en-us/ryan_medium.onnx"
+    },
+    {
+      "name": "en-us-lessac-medium",
+      "download_url": "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en-us/lessac_medium.onnx"
+    }
+  ],
+  "fallback_voice": "en-us-amy-low"
+}

@@ -1,0 +1,72 @@
+version: '3.9'
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: sayali-redis
+    ports:
+      - "6379:6379"
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: sayali-postgres
+    environment:
+      POSTGRES_USER: sayali
+      POSTGRES_PASSWORD: sayali-secret-password
+      POSTGRES_DB: sayali
+    ports:
+      - "5432:5432"
+    restart: unless-stopped
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sayali"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sayali-backend
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg2://sayali:sayali-secret-password@postgres:5432/sayali
+      REDIS_URL: redis://redis:6379/0
+      SECRET_KEY: ${SECRET_KEY:-sayali-super-secret-key-change-in-production}
+      FREELLM_API_KEY: ${FREELLM_API_KEY:-}
+      FREELLM_BASE_URL: ${FREELLM_BASE_URL:-https://api.freellm.example/v1}
+      WHISPER_API_KEY: ${WHISPER_API_KEY:-}
+      WHISPER_MODEL_PATH: /app/models/whisper
+      PIPER_MODEL_PATH: /app/models/piper
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./models:/app/models
+      - ./app:/app/app
+    restart: unless-stopped
+
+  web-dashboard:
+    build:
+      context: ./web-dashboard
+      dockerfile: Dockerfile
+    container_name: sayali-web
+    ports:
+      - "3000:3000"
+    environment:
+      VITE_WS_URL: ws://localhost:8000
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  redis_data:
+  postgres_data:

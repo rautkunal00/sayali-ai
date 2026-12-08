@@ -10,6 +10,11 @@ class Settings(BaseSettings):
     DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite+pysqlite:///./sayali.db")
     FREELLM_API_KEY: str = os.getenv("FREELLM_API_KEY", "")
     FREELLM_BASE_URL: str = os.getenv("FREELLM_BASE_URL", "https://api.freellm.example/v1")
+    WHISPER_API_KEY: str = os.getenv("WHISPER_API_KEY", "")
+    WHISPER_MODEL_PATH: str = os.getenv("WHISPER_MODEL_PATH", "./models/whisper")
+    WHISPER_MODEL_SIZE: str = os.getenv("WHISPER_MODEL_SIZE", "medium")
+    PIPER_MODEL_PATH: str = os.getenv("PIPER_MODEL_PATH", "./models/piper")
+    PIPER_VOICE: str = os.getenv("PIPER_VOICE", "female")
 
     model_config = SettingsConfigDict(
         env_file=".env",
