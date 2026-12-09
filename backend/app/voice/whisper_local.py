@@ -10,30 +10,23 @@ from app.voice.base import BaseSTT
 
 logger = logging.getLogger("sayali.voice.whisper_local")
 
+# Add ffmpeg to PATH for whisper - must be done before importing whisper
+FFMPEG_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "")
+if os.path.exists(os.path.join(FFMPEG_DIR, "ffmpeg.exe")):
+    os.environ["PATH"] = FFMPEG_DIR + os.pathsep + os.environ["PATH"]
+    logger.info(f"Added ffmpeg to PATH: {FFMPEG_DIR}")
+
 class LocalWhisperSTT(BaseSTT):
     def __init__(self, model_path: str = "./models/whisper", model_size: str = "medium"):
         self.model_path = model_path
         self.model_size = model_size
         self._whisper_executable = self._find_whisper_executable()
         self._model_file = self._get_model_file()
+        self._python_whisper_model = None
     
     def _find_whisper_executable(self) -> Optional[str]:
-        possible_paths = [
-            "whisper",
-            "whisper.cpp",
-            "./whisper/main",
-            "./models/whisper/whisper",
-            "./models/whisper/bin/whisper",
-            os.path.expanduser("~/whisper.cpp/main"),
-        ]
-        for path in possible_paths:
-            if os.path.exists(path) or shutil.which(path):
-                return path
-        
-        if os.path.exists("node_modules/whisper-cpp"):
-            return os.path.join("node_modules/whisper-cpp", "bin", "whisper")
-        
-        logger.warning("Whisper executable not found, STT will use placeholder")
+        # We don't use the whisper.cpp CLI tool; we use the Python whisper API instead
+        # Return None to skip the CLI path
         return None
     
     def _get_model_file(self) -> Optional[str]:
@@ -48,10 +41,32 @@ class LocalWhisperSTT(BaseSTT):
                     return os.path.join(root, file)
         return None
     
+    def _load_python_whisper(self):
+        """Load Python whisper model lazily."""
+        if self._python_whisper_model is None:
+            try:
+                import whisper
+                logger.info(f"Loading Python whisper model: {self.model_size}")
+                self._python_whisper_model = whisper.load_model(self.model_size)
+            except Exception as e:
+                logger.error(f"Failed to load Python whisper model: {e}")
+                self._python_whisper_model = False
+        return self._python_whisper_model
+    
     async def transcribe(self, audio_data: BinaryIO) -> str:
-        if not self._whisper_executable:
-            return await self._transcribe_with_api_key()
+        # Try whisper.cpp first if available
+        if self._whisper_executable and self._model_file:
+            return await self._transcribe_with_cpp(audio_data)
         
+        # Fallback to Python whisper package
+        model = self._load_python_whisper()
+        if model:
+            return await self._transcribe_with_python_whisper(audio_data, model)
+        
+        # Final fallback to API key
+        return await self._transcribe_with_api_key()
+    
+    async def _transcribe_with_cpp(self, audio_data: BinaryIO) -> str:
         if not self._model_file:
             logger.warning("Whisper model not found, returning placeholder")
             return "Transcription placeholder - model not available"
@@ -94,15 +109,30 @@ class LocalWhisperSTT(BaseSTT):
             logger.error(f"Whisper transcription error: {e}")
             return f"Transcription error: {str(e)}"
     
+    async def _transcribe_with_python_whisper(self, audio_data: BinaryIO, model) -> str:
+        try:
+            import tempfile
+            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+                tmp.write(audio_data.read())
+                tmp_path = tmp.name
+            
+            logger.info(f"Transcribing with Python whisper ({self.model_size})")
+            result = model.transcribe(tmp_path, language="en")
+            
+            os.unlink(tmp_path)
+            
+            text = result.get("text", "").strip()
+            logger.info(f"Transcription result: {text[:100]}...")
+            return text if text else "No speech detected"
+            
+        except Exception as e:
+            logger.error(f"Python whisper transcription error: {e}")
+            return f"Transcription error: {str(e)}"
+    
     async def _transcribe_with_api_key(self) -> str:
         from app.config import settings
         if settings.WHISPER_API_KEY:
             from app.voice.whisper import WhisperSTT
             api_stt = WhisperSTT(settings.WHISPER_API_KEY)
             return await api_stt.transcribe(await self._read_audio())
-        return "[Whisper model and API key not configured - please install whisper.cpp or provide WHISPER_API_KEY]"
-    
-    async def _read_audio(self) -> io.BytesIO:
-        if isinstance(self._audio_buffer, io.BytesIO):
-            return self._audio_buffer
-        return io.BytesIO(self._audio_buffer) if hasattr(self, '_audio_buffer') else io.BytesIO(b"")
+        return "[Whisper not configured - install whisper.cpp models or Python whisper package]"

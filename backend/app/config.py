@@ -15,10 +15,12 @@ class Settings(BaseSettings):
     WHISPER_MODEL_SIZE: str = os.getenv("WHISPER_MODEL_SIZE", "medium")
     PIPER_MODEL_PATH: str = os.getenv("PIPER_MODEL_PATH", "./models/piper")
     PIPER_VOICE: str = os.getenv("PIPER_VOICE", "female")
+    REDIS_URL: str = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 
     model_config = SettingsConfigDict(
-        env_file=".env",
-        case_sensitive=True
+        env_file="../.env",
+        case_sensitive=True,
+        extra="allow"
     )
 
 settings = Settings()

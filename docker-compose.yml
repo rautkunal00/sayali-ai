@@ -18,7 +18,7 @@ services:
       POSTGRES_PASSWORD: sayali-secret-password
       POSTGRES_DB: sayali
     ports:
-      - "5432:5432"
+      - "5433:5432"
     restart: unless-stopped
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -39,8 +39,8 @@ services:
       DATABASE_URL: postgresql+psycopg2://sayali:sayali-secret-password@postgres:5432/sayali
       REDIS_URL: redis://redis:6379/0
       SECRET_KEY: ${SECRET_KEY:-sayali-super-secret-key-change-in-production}
-      FREELLM_API_KEY: ${FREELLM_API_KEY:-}
-      FREELLM_BASE_URL: ${FREELLM_BASE_URL:-https://api.freellm.example/v1}
+      FREELLM_API_KEY: freellmapi-b8569cf1ec8efbb573707bfb18d9c5f0e7e7acbd1e6870f9
+      FREELLM_BASE_URL: http://127.0.0.1:31415/v1
       WHISPER_API_KEY: ${WHISPER_API_KEY:-}
       WHISPER_MODEL_PATH: /app/models/whisper
       PIPER_MODEL_PATH: /app/models/piper

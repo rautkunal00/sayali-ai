@@ -39,6 +39,7 @@ class PiperTTS(BaseTTS):
             return self._create_placeholder_audio()
         
         try:
+            import numpy as np
             config = SynthesisConfig()
             audio_chunks = list(self._voice.synthesize(text, config))
             
@@ -46,12 +47,16 @@ class PiperTTS(BaseTTS):
                 logger.warning("No audio chunks generated")
                 return self._create_placeholder_audio()
             
-            chunk = audio_chunks[0]
-            if hasattr(chunk, 'audio_int16_bytes'):
-                audio_bytes = chunk.audio_int16_bytes
-            else:
-                logger.warning("Could not get audio from chunk")
-                return self._create_placeholder_audio()
+            # Concatenate all audio chunks
+            audio_bytes = b""
+            for chunk in audio_chunks:
+                if hasattr(chunk, 'audio_int16_bytes'):
+                    audio_bytes += chunk.audio_int16_bytes
+                elif hasattr(chunk, 'audio_float_bytes'):
+                    # Convert float to int16
+                    audio_float = np.frombuffer(chunk.audio_float_bytes, dtype=np.float32)
+                    audio_int16 = (audio_float * 32767).astype(np.int16).tobytes()
+                    audio_bytes += audio_int16
             
             if len(audio_bytes) == 0:
                 logger.warning("Empty audio bytes")
@@ -105,10 +110,11 @@ class PiperTTS(BaseTTS):
             wave
         )
         header += struct.pack(
-            '<4sHHIIHH',
+            '<4sIHHIIHH',
             fmt,
             16,
             1,
+            channels,
             sample_rate,
             byte_rate,
             block_align,
