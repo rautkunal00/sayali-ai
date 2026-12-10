@@ -4,6 +4,7 @@ export interface User {
   full_name?: string;
   role: string;
   is_active: boolean;
+  is_verified: boolean;
   is_superuser: boolean;
 }
 
@@ -36,6 +37,8 @@ export interface AuthContextType {
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
   register: (email: string, password: string, fullName?: string) => Promise<void>;
+  sendVerificationOtp: (email: string) => Promise<void>;
+  verifyOtp: (email: string, otp: string) => Promise<void>;
   isLoading: boolean;
 }
 

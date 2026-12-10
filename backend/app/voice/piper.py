@@ -4,7 +4,11 @@ import os
 import struct
 from typing import BinaryIO, Optional
 import numpy as np
-from piper_tts import PiperVoice, SynthesisConfig
+try:
+    from piper_tts import PiperVoice, SynthesisConfig
+except ImportError:
+    PiperVoice = None
+    SynthesisConfig = None
 from app.voice.base import BaseTTS
 
 logger = logging.getLogger("sayali.voice.piper")
@@ -17,15 +21,16 @@ class PiperTTS(BaseTTS):
         self._voice = None
     
     def _load_voice(self) -> Optional[PiperVoice]:
+        if PiperVoice is None:
+            logger.warning("piper_tts module not available")
+            return None
         model_file = self._get_model_file()
         if not model_file:
             logger.warning("Piper model not found")
             return None
         
-        config_file = model_file.replace('.onnx', '.json').replace('.onnx.bin', '.json')
-        
         try:
-            return PiperVoice.load(model_file, config_file if os.path.exists(config_file) else None)
+            return PiperVoice.load(model_file)
         except Exception as e:
             logger.error(f"Failed to load Piper voice: {e}")
             return None
@@ -93,7 +98,7 @@ class PiperTTS(BaseTTS):
         frequency = 440
         samples = np.sin(2 * np.pi * frequency * t) * 0.5
         audio = (samples * 32767).astype(np.int16).tobytes()
-        return io.BytesIO(self._create_wav_header(sample_rate, len(audio)))
+        return io.BytesIO(self._create_wav_header(sample_rate, len(audio)) + audio)
     
     def _create_wav_header(self, sample_rate: int, data_size: int, channels: int = 1) -> bytes:
         block_align = channels * 2

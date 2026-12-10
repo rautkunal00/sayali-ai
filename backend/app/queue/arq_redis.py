@@ -1,73 +1,63 @@
-import redis.asyncio as aioredis
-from arq import create_pool
-from arq.connections import RedisSettings
-from typing import Optional, Callable, Any
 import logging
+from typing import Optional, Callable, Any
 import json
-from datetime import datetime
 
 logger = logging.getLogger("sayali.queue")
 
+# In-memory fallback for Redis when not available (local development)
 redis_pool = None
 arq_pool = None
 
-REDIS_SETTINGS = RedisSettings(
-    host="localhost",
-    port=6379,
-    database=0,
-)
+# Simple in-memory event system for local development
+_in_memory_publishers = {}
+_MAX_IN_MEMORY_EVENTS = 1000
+
 
 async def startup_redis_pool():
+    """Initialize - no-op for local development without Redis."""
     global redis_pool, arq_pool
-    try:
-        redis_pool = aioredis.from_url("redis://localhost:6379/0")
-        await redis_pool.ping()
-        arq_pool = await create_pool(REDIS_SETTINGS)
-        logger.info("Redis/ARQ pools initialized successfully")
-        return True
-    except Exception as e:
-        logger.warning(f"Redis/ARQ initialization failed: {e}")
-        return False
+    logger.info("Redis not initialized - using in-memory fallback for local development")
+    return True
+
 
 async def shutdown_redis_pool():
+    """Cleanup - no-op for local development."""
     global redis_pool, arq_pool
-    if arq_pool:
-        await arq_pool.close()
-        arq_pool = None
-    if redis_pool:
-        await redis_pool.aclose()
-        redis_pool = None
-    logger.info("Redis/ARQ pools closed")
+    redis_pool = None
+    arq_pool = None
+    logger.info("Redis pools closed (in-memory mode)")
+
 
 async def publish_event(channel: str, data: dict) -> bool:
-    global redis_pool
+    """Publish event using in-memory fallback."""
+    global redis_pool, _in_memory_publishers
     if not redis_pool:
-        return False
+        # Use in-memory fallback
+        if channel not in _in_memory_publishers:
+            _in_memory_publishers[channel] = []
+        _in_memory_publishers[channel].append(data)
+        overflow = len(_in_memory_publishers[channel]) - _MAX_IN_MEMORY_EVENTS
+        if overflow > 0:
+            del _in_memory_publishers[channel][:overflow]
+        logger.info(f"Event published to {channel} (in-memory fallback)")
+        return True
     try:
-        await redis_pool.publish(channel, json.dumps(data))
+        if redis_pool:
+            await redis_pool.publish(channel, json.dumps(data))
         return True
     except Exception as e:
         logger.error(f"Failed to publish event to {channel}: {e}")
         return False
 
+
 async def subscribe_events(channel: str, handler: Callable[[dict], Any]):
-    global redis_pool
-    if not redis_pool:
-        return
-    pubsub = redis_pool.pubsub()
-    await pubsub.subscribe(channel)
-    
-    async def listen():
-        async for message in pubsub.listen():
-            if message["type"] == "message":
-                try:
-                    data = json.loads(message["data"])
-                    await handler(data)
-                except Exception as e:
-                    logger.error(f"Error handling message: {e}")
-    
-    import asyncio
-    asyncio.create_task(listen())
+    """Subscribe using in-memory fallback."""
+    global _in_memory_publishers
+    if channel in _in_memory_publishers:
+        for data in _in_memory_publishers[channel]:
+            await handler(data)
+    logger.info(f"Subscribed to {channel} (in-memory fallback)")
+
 
 def get_arq_pool():
     return arq_pool

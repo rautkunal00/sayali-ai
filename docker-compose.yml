@@ -1,49 +1,56 @@
-version: '3.9'
-
 services:
   redis:
     image: redis:7-alpine
     container_name: sayali-redis
     ports:
-      - "6379:6379"
+      - "0.0.0.0:6379:6379"
     restart: unless-stopped
     volumes:
       - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   postgres:
     image: postgres:16-alpine
     container_name: sayali-postgres
     environment:
-      POSTGRES_USER: sayali
-      POSTGRES_PASSWORD: sayali-secret-password
-      POSTGRES_DB: sayali
+      POSTGRES_USER: ${POSTGRES_USER:-sayali}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-sayali}
     ports:
-      - "5433:5432"
+      - "0.0.0.0:5433:5432"
     restart: unless-stopped
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U sayali"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sayali}"]
       interval: 10s
       timeout: 5s
       retries: 5
 
   backend:
     build:
-      context: .
+      context: ./backend
       dockerfile: Dockerfile
     container_name: sayali-backend
     ports:
-      - "8000:8000"
+      - "0.0.0.0:8000:8000"
     environment:
-      DATABASE_URL: postgresql+psycopg2://sayali:sayali-secret-password@postgres:5432/sayali
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-sayali}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sayali}
       REDIS_URL: redis://redis:6379/0
-      SECRET_KEY: ${SECRET_KEY:-sayali-super-secret-key-change-in-production}
-      FREELLM_API_KEY: freellmapi-b8569cf1ec8efbb573707bfb18d9c5f0e7e7acbd1e6870f9
-      FREELLM_BASE_URL: http://127.0.0.1:31415/v1
-      WHISPER_API_KEY: ${WHISPER_API_KEY:-}
+      SECRET_KEY: ${SECRET_KEY}
+      GMAIL_USER: ${GMAIL_USER}
+      GMAIL_PASSWORD: ${GMAIL_PASSWORD}
+      EMAIL_FROM: ${EMAIL_FROM:-noreply@sayali.ai}
+      FREELLM_API_KEY: ${FREELLM_API_KEY}
+      FREELLM_BASE_URL: ${FREELLM_BASE_URL:-http://host.docker.internal:31415/v1}
+      WHISPER_API_KEY: ${WHISPER_API_KEY}
       WHISPER_MODEL_PATH: /app/models/whisper
       PIPER_MODEL_PATH: /app/models/piper
+      DEBUG_MODE: "false"
     depends_on:
       redis:
         condition: service_healthy
@@ -51,8 +58,13 @@ services:
         condition: service_healthy
     volumes:
       - ./models:/app/models
-      - ./app:/app/app
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
 
   web-dashboard:
     build:
@@ -60,12 +72,17 @@ services:
       dockerfile: Dockerfile
     container_name: sayali-web
     ports:
-      - "3000:3000"
+      - "0.0.0.0:3000:3000"
     environment:
-      VITE_WS_URL: ws://localhost:8000
+      VITE_WS_URL: ${VITE_WS_URL:-wss://api.sayali.ai}
     depends_on:
       - backend
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
 
 volumes:
   redis_data:

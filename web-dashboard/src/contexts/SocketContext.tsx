@@ -3,7 +3,7 @@ import { io, Socket } from 'socket.io-client'
 
 const SocketContext = createContext<Socket | null>(null)
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+const API_URL = import.meta.env.VITE_API_URL || '/socket.io'
 
 export function SocketProvider({ children }: { children: ReactNode }) {
   const [socket, setSocket] = useState<Socket | null>(null)

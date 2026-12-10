@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from app.providers.base import AIProvider, Message, Role, ProviderRegistry, ProviderConfig
 from app.providers.freellm import FreeLLMProvider
+from app.providers.ollama import OllamaProvider
 from app.config import settings
 
 @dataclass
@@ -35,6 +36,18 @@ class Orchestrator:
             provider = FreeLLMProvider(config)
             self.providers["freellm"] = provider
             ProviderRegistry.register("freellm", provider, config)
+        
+        # Register Ollama if configured
+        if settings.OLLAMA_BASE_URL:
+            config = ProviderConfig(
+                name="ollama",
+                base_url=settings.OLLAMA_BASE_URL,
+                api_key="",
+                model=settings.OLLAMA_MODEL
+            )
+            provider = OllamaProvider(config)
+            self.providers["ollama"] = provider
+            ProviderRegistry.register("ollama", provider, config)
     
     def select_provider(
         self,

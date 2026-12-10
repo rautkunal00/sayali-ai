@@ -1,3 +1,0 @@
-Piper model download required manually.
-Download from: https://rhasspy.github.io/piper/docs/en/voices.en
-Place .onnx file in: backend/models/piper/

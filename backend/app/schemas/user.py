@@ -13,8 +13,9 @@ class UserResponse(UserBase):
     id: str
     is_active: bool
     is_superuser: bool
+    is_verified: bool
 
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
 class Token(BaseModel):
     access_token: str
@@ -22,3 +23,13 @@ class Token(BaseModel):
 
 class TokenData(BaseModel):
     email: Optional[str] = None
+
+class VerificationOtp(BaseModel):
+    email: str
+    otp: str
+
+class SendVerificationOtp(BaseModel):
+    email: str
+
+class OtpSent(BaseModel):
+    message: str

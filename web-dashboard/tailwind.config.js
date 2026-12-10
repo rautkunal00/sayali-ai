@@ -2,6 +2,9 @@ module.exports = {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
+      screens: {
+        'xs': '480px',
+      },
       colors: {
         primary: {
           50: '#f0f9ff',
@@ -16,12 +19,14 @@ module.exports = {
           900: '#0c4a6e',
         },
         dark: {
-          50: '#1a1a2e',
-          100: '#16213e',
-          200: '#0f3460',
-          300: '#0a0e27',
-          400: '#1c3d5e',
-          500: '#0a0e27',
+          50: '#1e293b',
+          100: '#1a2332',
+          200: '#0f172a',
+          300: '#0b1120',
+          400: '#060b14',
+          500: '#090d16',
+          600: '#050910',
+          700: '#03060c',
         },
       },
       fontFamily: {

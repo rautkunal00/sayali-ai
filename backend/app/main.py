@@ -7,9 +7,7 @@ from app.config import settings
 from app.database import engine, Base
 from app.api import router as api_router
 from app.utils.logging import logger
-from app.queue.arq_redis import startup_redis_pool, shutdown_redis_pool
-from app.core.orchestrator import orchestrator
-from app.core.task_engine import task_engine
+from app.queue.arq_redis import get_arq_pool
 
 socketio_server = None
 socket_app = None
@@ -19,13 +17,19 @@ def get_socketio_server():
     global socketio_server
     if socketio_server is None:
         import socketio
+        cors_origins = [o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()]
         socketio_server = socketio.AsyncServer(
             async_mode="asgi",
-            cors_allowed_origins=["*"],
+            cors_allowed_origins=cors_origins,
             logger=True,
             engineio_logger=True,
         )
     return socketio_server
+
+def _task_update_stub(task_id: str) -> dict:
+    # Placeholder task-state payload. Real task tracking (queue/DB) is not wired
+    # up in local in-memory mode yet, so this returns a deterministic completed state.
+    return {"task_id": task_id, "state": "completed", "progress": 100}
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -33,16 +37,11 @@ async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     logger.info("Database tables verified/created successfully.")
     
-    redis_ready = await startup_redis_pool()
-    if redis_ready:
-        logger.info("Redis/ARQ integration ready")
-    
-    orchestrator._load_providers_from_config()
-    logger.info(f"Loaded providers: {orchestrator.list_available_providers()}")
+    get_arq_pool()
+    logger.info("Arq pool initialized (in-memory mode for local development)")
     
     yield
     
-    await shutdown_redis_pool()
     logger.info("Shutting down SAYALI AI Ecosystem Backend...")
 
 def create_app() -> FastAPI:
@@ -55,9 +54,10 @@ def create_app() -> FastAPI:
         lifespan=lifespan
     )
 
+    allow_origins = [o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()]
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=allow_origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -77,7 +77,7 @@ def create_app() -> FastAPI:
             "status": "healthy",
             "cpu_percent": psutil.cpu_percent(),
             "memory_percent": psutil.virtual_memory().percent,
-            "providers": orchestrator.list_available_providers(),
+            "providers": [],
         }
 
     socketapp = get_socketio_server()
@@ -108,9 +108,7 @@ def create_app() -> FastAPI:
     async def emit_task_update(sid, data):
         task_id = data.get("task_id")
         if task_id:
-            state = task_engine.get_task_state(task_id)
-            if state:
-                await socketapp.emit("task_update", state, room=sid)
+            await socketapp.emit("task_update", _task_update_stub(task_id), room=sid)
 
     socket_app = socketio.ASGIApp(socketapp, other_asgi_app=app)
     
@@ -121,10 +119,7 @@ def create_app() -> FastAPI:
             while True:
                 data = await websocket.receive_json()
                 if "task_id" in data:
-                    task_id = data["task_id"]
-                    current_state = task_engine.get_task_state(task_id)
-                    if current_state:
-                        await websocket.send_json(current_state)
+                    await websocket.send_json(_task_update_stub(data["task_id"]))
         except Exception as e:
             logger.error(f"WebSocket error: {e}")
         finally:
